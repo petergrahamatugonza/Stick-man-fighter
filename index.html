@@ -36,7 +36,14 @@ h1{font-size:27px;color:#60bdff;margin:5px 0 12px}
 #difficulty{padding:10px;border-radius:9px;background:#071426;color:white;border:1px solid #47749c}
 #message{position:absolute;top:38%;left:0;width:100%;text-align:center;font-size:30px;font-weight:bold;color:#fff;text-shadow:0 3px 12px #000;pointer-events:none;z-index:5}
 #help{position:absolute;top:105px;left:50%;transform:translateX(-50%);font-size:11px;color:#b6cee5;text-align:center;white-space:nowrap;pointer-events:none}
-@media(max-width:420px){.control{width:47px;height:47px}.control.attack{width:60px;height:60px}#controls{padding:0 7px;gap:3px}.controlGroup{gap:4px}#aimArea{width:104px;height:104px}#aimStick{left:31px;top:31px}}
+@media(max-width:420px){
+ .control{width:47px;height:47px}
+ .control.attack{width:60px;height:60px}
+ #controls{padding:0 7px;gap:3px}
+ .controlGroup{gap:4px}
+ #aimArea{width:104px;height:104px}
+ #aimStick{left:31px;top:31px}
+}
 </style>
 </head>
 <body>
@@ -54,6 +61,7 @@ h1{font-size:27px;color:#60bdff;margin:5px 0 12px}
   <div class="energy" id="enemyInfo" style="text-align:right">100 HP · GLOVES</div>
  </div>
 </div>
+
 <div id="timer">60</div>
 <div id="topButtons">
  <button id="pause">Ⅱ</button>
@@ -82,7 +90,7 @@ h1{font-size:27px;color:#60bdff;margin:5px 0 12px}
  <div id="menuBox">
   <h1>⚔ ATUGONZA FIGHT 2D</h1>
   <p>Choose your difficulty and enter the arena!</p>
-  <p>Use your aiming joystick to point your weapon. Switch between the spear and boxing gloves during the fight.</p>
+  <p>Aim your weapon with the joystick. Switch between the spear and boxing gloves during the fight.</p>
   <select id="difficulty">
    <option value="easy">Easy</option>
    <option value="normal" selected>Normal</option>
@@ -97,98 +105,140 @@ h1{font-size:27px;color:#60bdff;margin:5px 0 12px}
 <script>
 const canvas=document.getElementById("game");
 const ctx=canvas.getContext("2d");
-let W=0,H=0,ground=0,scale=1;
+
+let W=0,H=0,ground=0;
+
 function resize(){
- W=canvas.width=innerWidth*devicePixelRatio;
- H=canvas.height=innerHeight*devicePixelRatio;
+ canvas.width=innerWidth*devicePixelRatio;
+ canvas.height=innerHeight*devicePixelRatio;
  canvas.style.width=innerWidth+"px";
  canvas.style.height=innerHeight+"px";
  ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
  W=innerWidth;H=innerHeight;
  ground=H-125;
 }
-addEventListener("resize",resize);resize();
+addEventListener("resize",resize);
+resize();
 
 let running=false,paused=false,soundOn=true;
-let time=60,last=0,shake=0,score=0;
+let time=60,shake=0,score=0;
 let particles=[],texts=[];
 let aim={x:1,y:0};
 let joystickPointer=null;
 let keys={};
 let difficulty="normal";
-let aiClock=0,playerClock=0;
+let aiClock=0;
 let controls={left:false,right:false,block:false};
 let player,enemy;
 
 function fighter(x,color,weapon){
- return {x,y:ground,vx:0,vy:0,hp:100,color,weapon,
-  facing:1,stun:0,flash:0,attack:0,attackCooldown:0,
-  jump:false,blocking:false,aimX:1,aimY:0,
-  swingHit:false,contactClock:0};
+ return {
+  x,y:ground,vx:0,vy:0,hp:100,color,weapon,
+  facing:1,stun:0,flash:0,attack:0,
+  attackCooldown:0,jump:false,blocking:false,
+  aimX:1,aimY:0,swingHit:false
+ };
 }
+
 function reset(){
  player=fighter(W*.27,"#39aaff","spear");
  enemy=fighter(W*.73,"#ff555d","gloves");
- player.facing=1;enemy.facing=-1;
- time=60;particles=[];texts=[];shake=0;score=0;
- aiClock=0;playerClock=0;
+ player.facing=1;
+ enemy.facing=-1;
+ time=60;
+ particles=[];
+ texts=[];
+ shake=0;
+ score=0;
+ aiClock=0;
  updateHUD();
 }
+
 reset();
 
 const $=id=>document.getElementById(id);
+
 function updateHUD(){
  $("playerFill").style.width=Math.max(0,player.hp)+"%";
  $("enemyFill").style.width=Math.max(0,enemy.hp)+"%";
  $("playerInfo").textContent=Math.ceil(player.hp)+" HP · "+player.weapon.toUpperCase();
  $("enemyInfo").textContent=Math.ceil(enemy.hp)+" HP · "+enemy.weapon.toUpperCase();
- $("timer").textContent=Math.ceil(time);
 }
+
 function beep(freq=220,duration=.07){
  if(!soundOn)return;
  try{
   let a=new (window.AudioContext||window.webkitAudioContext)();
-  let o=a.createOscillator(),g=a.createGain();
-  o.frequency.value=freq;o.type="triangle";
-  g.gain.value=.035;o.connect(g);g.connect(a.destination);
-  o.start();g.gain.exponentialRampToValueAtTime(.001,a.currentTime+duration);
+  let o=a.createOscillator();
+  let g=a.createGain();
+  o.frequency.value=freq;
+  o.type="triangle";
+  g.gain.value=.035;
+  o.connect(g);
+  g.connect(a.destination);
+  o.start();
+  g.gain.exponentialRampToValueAtTime(.001,a.currentTime+duration);
   o.stop(a.currentTime+duration);
   setTimeout(()=>a.close(),200);
  }catch(e){}
 }
+
 function burst(x,y,color,n=12){
  for(let i=0;i<n;i++){
-  let a=Math.random()*Math.PI*2,s=50+Math.random()*220;
-  particles.push({x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,
-   life:.25+Math.random()*.4,color,size:2+Math.random()*4});
+  let a=Math.random()*Math.PI*2;
+  let s=50+Math.random()*220;
+  particles.push({
+   x,y,vx:Math.cos(a)*s,vy:Math.sin(a)*s,
+   life:.25+Math.random()*.4,
+   color,size:2+Math.random()*4
+  });
  }
 }
+
 function floatText(x,y,t,color="#fff"){
  texts.push({x,y,text:t,life:.8,color});
 }
+
 function hit(attacker,target,damage,push){
  if(target.hp<=0)return;
+
  let blocked=target.blocking&&target.stun<=0;
  let actual=blocked?damage*.25:damage;
+
  target.hp=Math.max(0,target.hp-actual);
+
  let direction=Math.sign(target.x-attacker.x)||attacker.facing;
  target.vx+=direction*(blocked?push*.35:push);
  target.stun=blocked?.12:.28;
  target.flash=.16;
  shake=blocked?3:7;
- burst((attacker.x+target.x)/2,ground-42,blocked?"#80dfff":"#ffe16a",blocked?6:14);
- floatText(target.x,ground-85,"-"+Math.round(actual),blocked?"#80dfff":"#ffe16a");
+
+ burst((attacker.x+target.x)/2,ground-42,
+       blocked?"#80dfff":"#ffe16a",blocked?6:14);
+
+ floatText(target.x,ground-85,"-"+Math.round(actual),
+           blocked?"#80dfff":"#ffe16a");
+
  beep(blocked?340:150,.09);
  updateHUD();
- if(target.hp<=0)finish(attacker===player?"YOU WIN!":"RIVAL WINS!");
+
+ if(target.hp<=0){
+  finish(attacker===player?"YOU WIN!":"RIVAL WINS!");
+ }
 }
+
 function weaponLength(f){
- return f.weapon==="spear"?85:38;
+ return f.weapon==="spear"?105:38;
 }
+
 function weaponTip(f){
  let len=weaponLength(f);
- return {x:f.x+f.aimX*len,y:(ground-48)+f.aimY*len};
+ return {
+  x:f.x+f.aimX*len,
+  y:ground-48+f.aimY*len
+ };
 }
+
 function distanceToSegment(px,py,x1,y1,x2,y2){
  let dx=x2-x1,dy=y2-y1;
  let t=((px-x1)*dx+(py-y1)*dy)/(dx*dx+dy*dy||1);
@@ -196,6 +246,7 @@ function distanceToSegment(px,py,x1,y1,x2,y2){
  let x=x1+t*dx,y=y1+t*dy;
  return Math.hypot(px-x,py-y);
 }
+
 function startAttack(f){
  if(f.attackCooldown>0||f.stun>0)return;
  f.attack=.24;
@@ -203,257 +254,543 @@ function startAttack(f){
  f.swingHit=false;
  beep(260,.05);
 }
+
 function weaponContact(attacker,target){
  if(attacker.attack<=0)return;
+
  let tip=weaponTip(attacker);
  let baseX=attacker.x+attacker.aimX*12;
  let baseY=ground-48+attacker.aimY*12;
- let d=distanceToSegment(target.x,ground-48,baseX,baseY,tip.x,tip.y);
+
+ let d=distanceToSegment(
+  target.x,ground-48,
+  baseX,baseY,tip.x,tip.y
+ );
+
  let reach=attacker.weapon==="spear"?25:31;
+
  if(d<reach&&!attacker.swingHit){
   attacker.swingHit=true;
-  hit(attacker,target,attacker.weapon==="spear"?13:8,
-   attacker.weapon==="spear"?300:190);
+  hit(attacker,target,
+   attacker.weapon==="spear"?13:8,
+   attacker.weapon==="spear"?300:190
+  );
  }
 }
+
 function updateFighter(f,dt){
  f.x+=f.vx*dt;
  f.y+=f.vy*dt;
+
  f.vx*=Math.pow(.08,dt);
  f.vy+=1200*dt;
- if(f.y>=ground){f.y=ground;f.vy=0;f.jump=false}
+
+ if(f.y>=ground){
+  f.y=ground;
+  f.vy=0;
+  f.jump=false;
+ }
+
  f.x=Math.max(30,Math.min(W-30,f.x));
  f.stun=Math.max(0,f.stun-dt);
  f.flash=Math.max(0,f.flash-dt);
  f.attack=Math.max(0,f.attack-dt);
  f.attackCooldown=Math.max(0,f.attackCooldown-dt);
+
  if(f.attack===0)f.swingHit=false;
 }
+
 function jump(f){
- if(f.y>=ground-1&&f.stun<=0){f.vy=-510;f.jump=true;beep(420,.04)}
+ if(f.y>=ground-1&&f.stun<=0){
+  f.vy=-510;
+  f.jump=true;
+  beep(420,.04);
+ }
 }
+
 function movePlayer(dt){
  if(player.stun>0)return;
+
  let dir=0;
  if(controls.left||keys.ArrowLeft||keys.a)dir--;
  if(controls.right||keys.ArrowRight||keys.d)dir++;
+
  player.vx+=dir*900*dt;
  player.vx=Math.max(-260,Math.min(260,player.vx));
+
  if(dir!==0)player.facing=dir;
+
  player.blocking=controls.block||keys.l||keys.L;
- player.aimX=aim.x;player.aimY=aim.y;
- if(!joystickPointer&&Math.abs(aim.x)<.2)player.aimX=player.facing;
-}
-function computerAI(dt){
- aiClock-=dt;
- if(enemy.stun>0){enemy.blocking=false;return}
- let dx=player.x-enemy.x,dy=(ground-player.y);
- enemy.facing=Math.sign(dx)||-1;
- let distance=Math.abs(dx);
- enemy.aimX=enemy.facing;
- enemy.aimY=Math.max(-.65,Math.min(.65,dy/150));
- if(distance>105)enemy.vx+=enemy.facing*420*dt;
- else if(distance<65)enemy.vx-=enemy.facing*220*dt;
- enemy.vx=Math.max(-190,Math.min(190,enemy.vx));
- enemy.blocking=aiClock<.15&&distance<100&&Math.random()<.65;
- if(aiClock<=0&&distance<150){
-  startAttack(enemy);
-  aiClock=difficulty==="easy"?1.5:difficulty==="hard"?.55:.9;
+ player.aimX=aim.x;
+ player.aimY=aim.y;
+
+ if(!joystickPointer&&Math.abs(aim.x)<.2){
+  player.aimX=player.facing;
  }
 }
+
+function computerAI(dt){
+ aiClock-=dt;
+
+ if(enemy.stun>0){
+  enemy.blocking=false;
+  return;
+ }
+
+ let dx=player.x-enemy.x;
+ let dy=ground-player.y;
+ enemy.facing=Math.sign(dx)||-1;
+
+ let distance=Math.abs(dx);
+
+ enemy.aimX=enemy.facing;
+ enemy.aimY=Math.max(-.65,Math.min(.65,dy/150));
+
+ if(distance>105){
+  enemy.vx+=enemy.facing*420*dt;
+ }else if(distance<65){
+  enemy.vx-=enemy.facing*220*dt;
+ }
+
+ enemy.vx=Math.max(-190,Math.min(190,enemy.vx));
+
+ enemy.blocking=aiClock<.15&&distance<100&&Math.random()<.65;
+
+ if(aiClock<=0&&distance<150){
+  startAttack(enemy);
+  aiClock=difficulty==="easy"?1.5:
+          difficulty==="hard"?.55:.9;
+ }
+}
+
 function drawBackground(){
  let g=ctx.createLinearGradient(0,0,0,H);
- g.addColorStop(0,"#142c4b");g.addColorStop(1,"#071323");
- ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ g.addColorStop(0,"#142c4b");
+ g.addColorStop(1,"#071323");
+ ctx.fillStyle=g;
+ ctx.fillRect(0,0,W,H);
+
  ctx.fillStyle="#1b3552";
+
  for(let i=0;i<12;i++){
   let x=i*W/10;
   let bh=65+(i*37%90);
   ctx.fillRect(x,ground-bh-10,W/13,bh);
+
   ctx.fillStyle="#34506c";
-  for(let j=0;j<3;j++)ctx.fillRect(x+8+j*13,ground-bh+12,5,8);
+  for(let j=0;j<3;j++){
+   ctx.fillRect(x+8+j*13,ground-bh+12,5,8);
+  }
   ctx.fillStyle="#1b3552";
  }
- ctx.fillStyle="#243d58";ctx.fillRect(0,ground,W,H-ground);
- ctx.fillStyle="#526d88";ctx.fillRect(0,ground,W,5);
- ctx.strokeStyle="#344f6b";ctx.lineWidth=2;
- for(let x=0;x<W;x+=60){ctx.beginPath();ctx.moveTo(x,ground+30);ctx.lineTo(x+25,ground+30);ctx.stroke()}
+
+ ctx.fillStyle="#243d58";
+ ctx.fillRect(0,ground,W,H-ground);
+
+ ctx.fillStyle="#526d88";
+ ctx.fillRect(0,ground,W,5);
+
+ ctx.strokeStyle="#344f6b";
+ ctx.lineWidth=2;
+
+ for(let x=0;x<W;x+=60){
+  ctx.beginPath();
+  ctx.moveTo(x,ground+30);
+  ctx.lineTo(x+25,ground+30);
+  ctx.stroke();
+ }
 }
+
+/* UPDATED FIGHTERS AND BIG VISIBLE WEAPONS */
 function drawFighter(f){
  let x=f.x,y=f.y;
  let hurt=f.flash>0;
+
  ctx.save();
  ctx.translate(x,y);
- if(f.stun>0)ctx.rotate(Math.sin(performance.now()/35)*.08);
- ctx.lineCap="round";ctx.lineJoin="round";
- let c=hurt?"#fff":f.color;
- // legs
- ctx.strokeStyle=c;ctx.lineWidth=7;
- let run=Math.sin(performance.now()/90+f.x)*.12;
- ctx.beginPath();ctx.moveTo(0,-28);ctx.lineTo(-12+run*20,-3);ctx.lineTo(-16+run*30,0);ctx.stroke();
- ctx.beginPath();ctx.moveTo(0,-28);ctx.lineTo(12-run*20,-3);ctx.lineTo(16-run*30,0);ctx.stroke();
- // body
- ctx.lineWidth=9;ctx.beginPath();ctx.moveTo(0,-78);ctx.lineTo(0,-30);ctx.stroke();
- // head
- ctx.fillStyle=hurt?"#fff": "#f3cba5";
- ctx.beginPath();ctx.arc(0,-91,12,0,Math.PI*2);ctx.fill();
- ctx.strokeStyle=c;ctx.lineWidth=6;
- // back arm
- ctx.beginPath();ctx.moveTo(0,-69);ctx.lineTo(-17,-52);ctx.lineTo(-22,-43);ctx.stroke();
- // front arm
- let angle=Math.atan2(f.aimY,f.aimX);
- let handX=Math.cos(angle)*25,handY=-69+Math.sin(angle)*25;
- ctx.beginPath();ctx.moveTo(0,-69);ctx.lineTo(handX,handY);ctx.stroke();
- // weapon
+
+ if(f.stun>0){
+  ctx.rotate(Math.sin(performance.now()/35)*.08);
+ }
+
+ ctx.lineCap="round";
+ ctx.lineJoin="round";
+
+ let c=hurt?"#ffffff":f.color;
+
+ // LEGS
+ ctx.strokeStyle=c;
+ ctx.lineWidth=8;
+
+ ctx.beginPath();
+ ctx.moveTo(0,-28);
+ ctx.lineTo(-13,-3);
+ ctx.lineTo(-18,0);
+ ctx.stroke();
+
+ ctx.beginPath();
+ ctx.moveTo(0,-28);
+ ctx.lineTo(13,-3);
+ ctx.lineTo(18,0);
+ ctx.stroke();
+
+ // BODY
+ ctx.lineWidth=10;
+ ctx.beginPath();
+ ctx.moveTo(0,-78);
+ ctx.lineTo(0,-30);
+ ctx.stroke();
+
+ // HEAD
+ ctx.fillStyle="#f3cba5";
+ ctx.beginPath();
+ ctx.arc(0,-92,13,0,Math.PI*2);
+ ctx.fill();
+
+ // FACE
+ ctx.fillStyle="#25354a";
+ ctx.beginPath();
+ ctx.arc(4,-94,2,0,Math.PI*2);
+ ctx.fill();
+
+ // BACK ARM
+ ctx.strokeStyle=c;
+ ctx.lineWidth=7;
+ ctx.beginPath();
+ ctx.moveTo(0,-68);
+ ctx.lineTo(-22,-52);
+ ctx.stroke();
+
+ // AIM DIRECTION
+ let ax=f.aimX;
+ let ay=f.aimY;
+ let angle=Math.atan2(ay,ax);
+
+ // FRONT ARM
+ let handX=Math.cos(angle)*23;
+ let handY=-68+Math.sin(angle)*23;
+
+ ctx.beginPath();
+ ctx.moveTo(0,-68);
+ ctx.lineTo(handX,handY);
+ ctx.stroke();
+
+ // VISIBLE SPEAR
  if(f.weapon==="spear"){
-  let tip=weaponTip(f);
-  let bx=f.aimX*12,by=-48+f.aimY*12;
-  ctx.strokeStyle="#d3e0ec";ctx.lineWidth=4;
-  ctx.beginPath();ctx.moveTo(bx,by);ctx.lineTo(tip.x-f.x,tip.y-ground);ctx.stroke();
-  ctx.fillStyle="#a9d9ff";
-  ctx.beginPath();ctx.arc(tip.x-f.x,tip.y-ground,5,0,Math.PI*2);ctx.fill();
-  ctx.strokeStyle="#ffffff";ctx.lineWidth=2;
-  ctx.beginPath();ctx.moveTo(tip.x-f.x-4,tip.y-ground);ctx.lineTo(tip.x-f.x+4,tip.y-ground);ctx.stroke();
+
+  let length=105;
+  let sx=ax*length;
+  let sy=ay*length;
+
+  // Main silver shaft
+  ctx.strokeStyle="#e4edf7";
+  ctx.lineWidth=7;
+  ctx.beginPath();
+  ctx.moveTo(handX,handY);
+  ctx.lineTo(sx,-68+sy);
+  ctx.stroke();
+
+  // Dark shaft edge
+  ctx.strokeStyle="#52718e";
+  ctx.lineWidth=2;
+  ctx.beginPath();
+  ctx.moveTo(handX,handY+3);
+  ctx.lineTo(sx,-65+sy);
+  ctx.stroke();
+
+  // Large blue spear tip
+  let tx=sx;
+  let ty=-68+sy;
+
+  ctx.fillStyle="#54c8ff";
+  ctx.beginPath();
+  ctx.moveTo(tx+ax*17,ty+ay*17);
+  ctx.lineTo(tx-ax*9-ay*9,ty+ay*9-ax*9);
+  ctx.lineTo(tx-ax*9+ay*9,ty+ay*9+ax*9);
+  ctx.closePath();
+  ctx.fill();
+
+  ctx.strokeStyle="#ffffff";
+  ctx.lineWidth=2;
+  ctx.stroke();
+
+  // Bright tip highlight
+  ctx.fillStyle="#ffffff";
+  ctx.beginPath();
+  ctx.arc(tx+ax*10,ty+ay*10,2.5,0,Math.PI*2);
+  ctx.fill();
+
  }else{
-  ctx.fillStyle="#ed4d55";
-  ctx.beginPath();ctx.ellipse(handX+f.aimX*5,handY+f.aimY*5,12,10,angle,0,Math.PI*2);ctx.fill();
-  ctx.strokeStyle="#ffd0d0";ctx.lineWidth=2;
-  ctx.beginPath();ctx.arc(handX+f.aimX*5,handY+f.aimY*5,7,0,Math.PI*2);ctx.stroke();
+
+  // TWO LARGE RED BOXING GLOVES
+  ctx.fillStyle="#ed2636";
+  ctx.strokeStyle="#ffffff";
+  ctx.lineWidth=2.5;
+
+  // Front glove
+  ctx.beginPath();
+  ctx.ellipse(
+   handX+ax*15,
+   handY+ay*15,
+   17,14,angle,0,Math.PI*2
+  );
+  ctx.fill();
+  ctx.stroke();
+
+  // Back glove
+  ctx.beginPath();
+  ctx.ellipse(-22,-52,16,13,0,0,Math.PI*2);
+  ctx.fill();
+  ctx.stroke();
+
+  // Glove highlights
+  ctx.fillStyle="#ff9a9e";
+  ctx.beginPath();
+  ctx.arc(handX+ax*15-4,handY+ay*15-4,4,0,Math.PI*2);
+  ctx.fill();
+
+  ctx.fillStyle="#ff9a9e";
+  ctx.beginPath();
+  ctx.arc(-26,-56,4,0,Math.PI*2);
+  ctx.fill();
  }
+
+ // BLOCKING SHIELD
  if(f.blocking){
-  ctx.strokeStyle="#8ee4ff";ctx.lineWidth=3;
-  ctx.beginPath();ctx.arc(0,-50,36,-1.2,1.2);ctx.stroke();
+  ctx.strokeStyle="#8ee4ff";
+  ctx.lineWidth=4;
+  ctx.beginPath();
+  ctx.arc(0,-50,39,-1.2,1.2);
+  ctx.stroke();
  }
+
  ctx.restore();
 }
+
 function drawEffects(dt){
  for(let p of particles){
-  p.x+=p.vx*dt;p.y+=p.vy*dt;p.vy+=300*dt;p.life-=dt;
+  p.x+=p.vx*dt;
+  p.y+=p.vy*dt;
+  p.vy+=300*dt;
+  p.life-=dt;
+
   ctx.globalAlpha=Math.max(0,p.life*2);
-  ctx.fillStyle=p.color;ctx.beginPath();ctx.arc(p.x,p.y,p.size,0,Math.PI*2);ctx.fill();
+  ctx.fillStyle=p.color;
+  ctx.beginPath();
+  ctx.arc(p.x,p.y,p.size,0,Math.PI*2);
+  ctx.fill();
  }
- ctx.globalAlpha=1;particles=particles.filter(p=>p.life>0);
+
+ ctx.globalAlpha=1;
+ particles=particles.filter(p=>p.life>0);
+
  for(let t of texts){
-  t.y-=35*dt;t.life-=dt;
+  t.y-=35*dt;
+  t.life-=dt;
+
   ctx.globalAlpha=Math.max(0,t.life);
-  ctx.fillStyle=t.color;ctx.font="bold 18px Arial";ctx.textAlign="center";
+  ctx.fillStyle=t.color;
+  ctx.font="bold 18px Arial";
+  ctx.textAlign="center";
   ctx.fillText(t.text,t.x,t.y);
  }
- ctx.globalAlpha=1;texts=texts.filter(t=>t.life>0);
+
+ ctx.globalAlpha=1;
+ texts=texts.filter(t=>t.life>0);
 }
+
 function draw(){
  ctx.save();
+
  if(shake>0){
-  ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
-  shake*=.88;if(shake<.3)shake=0;
+  ctx.translate(
+   (Math.random()-.5)*shake,
+   (Math.random()-.5)*shake
+  );
+  shake*=.88;
+  if(shake<.3)shake=0;
  }
+
  drawBackground();
- // arena centre marker
- ctx.strokeStyle="#47617b";ctx.lineWidth=2;
- ctx.beginPath();ctx.moveTo(W/2,ground);ctx.lineTo(W/2,ground+55);ctx.stroke();
- drawFighter(player);drawFighter(enemy);
+ ctx.strokeStyle="#47617b";
+ ctx.lineWidth=2;
+ ctx.beginPath();
+ ctx.moveTo(W/2,ground);
+ ctx.lineTo(W/2,ground+55);
+ ctx.stroke();
+
+ drawFighter(player);
+ drawFighter(enemy);
  drawEffects(0);
+
  ctx.restore();
 }
+
 function finish(message){
- running=false;paused=false;
+ running=false;
+ paused=false;
  $("message").textContent="";
  $("menu").style.display="flex";
- $("result").textContent=message+"  Score: "+score;
+ $("result").textContent=message+" Score: "+Math.floor(score);
  $("start").textContent="FIGHT AGAIN";
 }
+
 function update(dt){
  if(!running||paused)return;
+
  time-=dt;
- if(time<=0){finish(player.hp>=enemy.hp?"TIME UP — YOU WIN!":"TIME UP — RIVAL WINS!");return}
+
+ if(time<=0){
+  finish(player.hp>=enemy.hp?
+   "TIME UP — YOU WIN!":"TIME UP — RIVAL WINS!");
+  return;
+ }
+
  movePlayer(dt);
  computerAI(dt);
- updateFighter(player,dt);updateFighter(enemy,dt);
+
+ updateFighter(player,dt);
+ updateFighter(enemy,dt);
+
  weaponContact(player,enemy);
  weaponContact(enemy,player);
+
  if(player.attack>0)score+=dt*5;
+
  updateHUD();
 }
+
 function loop(now){
- let dt=Math.min(.033,(now-last)/1000||0);last=now;
- update(dt);draw();
+ let dt=Math.min(.033,(now-last)/1000||0);
+ last=now;
+
+ update(dt);
+ draw();
+
  requestAnimationFrame(loop);
 }
+
 requestAnimationFrame(loop);
 
 $("start").addEventListener("click",()=>{
  difficulty=$("difficulty").value;
- reset();running=true;paused=false;
- $("menu").style.display="none";$("message").textContent="";
+ reset();
+ running=true;
+ paused=false;
+ $("menu").style.display="none";
+ $("message").textContent="";
  $("start").textContent="START FIGHT";
 });
+
 $("pause").addEventListener("click",()=>{
  if(!running)return;
  paused=!paused;
  $("pause").textContent=paused?"▶":"Ⅱ";
  $("message").textContent=paused?"PAUSED":"";
 });
+
 $("sound").addEventListener("click",()=>{
- soundOn=!soundOn;$("sound").textContent=soundOn?"🔊":"🔇";
+ soundOn=!soundOn;
+ $("sound").textContent=soundOn?"🔊":"🔇";
 });
+
 $("switch").addEventListener("pointerdown",e=>{
  e.preventDefault();
  if(!running)return;
+
  player.weapon=player.weapon==="spear"?"gloves":"spear";
- updateHUD();beep(500,.06);
+ updateHUD();
+ beep(500,.06);
 });
+
 function setButton(btn,down){
  let action=btn.dataset.action;
+
  if(action==="left"||action==="right"||action==="block"){
   controls[action]=down;
  }
+
  if(down&&action==="jump")jump(player);
  if(down&&action==="attack")startAttack(player);
 }
+
 document.querySelectorAll("[data-action]").forEach(btn=>{
  btn.addEventListener("pointerdown",e=>{
-  e.preventDefault();btn.setPointerCapture(e.pointerId);setButton(btn,true);
+  e.preventDefault();
+  btn.setPointerCapture(e.pointerId);
+  setButton(btn,true);
  });
- const release=e=>{e.preventDefault();setButton(btn,false)};
+
+ const release=e=>{
+  e.preventDefault();
+  setButton(btn,false);
+ };
+
  btn.addEventListener("pointerup",release);
  btn.addEventListener("pointercancel",release);
- btn.addEventListener("lostpointercapture",()=>setButton(btn,false));
+ btn.addEventListener("lostpointercapture",()=>{
+  setButton(btn,false);
+ });
 });
 
-const aimArea=$("aimArea"),aimStick=$("aimStick");
+const aimArea=$("aimArea");
+const aimStick=$("aimStick");
+
 function aimMove(e){
  let r=aimArea.getBoundingClientRect();
- let cx=r.left+r.width/2,cy=r.top+r.height/2;
- let dx=e.clientX-cx,dy=e.clientY-cy;
+ let cx=r.left+r.width/2;
+ let cy=r.top+r.height/2;
+
+ let dx=e.clientX-cx;
+ let dy=e.clientY-cy;
  let len=Math.hypot(dx,dy)||1;
  let max=r.width*.37;
- let nx=dx/len*Math.min(len,max),ny=dy/len*Math.min(len,max);
- aim.x=nx/(max||1);aim.y=ny/(max||1);
+
+ let nx=dx/len*Math.min(len,max);
+ let ny=dy/len*Math.min(len,max);
+
+ aim.x=nx/(max||1);
+ aim.y=ny/(max||1);
+
  aimStick.style.left=(r.width/2-21+nx)+"px";
  aimStick.style.top=(r.height/2-21+ny)+"px";
 }
+
 aimArea.addEventListener("pointerdown",e=>{
- e.preventDefault();joystickPointer=e.pointerId;
- aimArea.setPointerCapture(e.pointerId);aimMove(e);
+ e.preventDefault();
+ joystickPointer=e.pointerId;
+ aimArea.setPointerCapture(e.pointerId);
+ aimMove(e);
 });
+
 aimArea.addEventListener("pointermove",e=>{
  if(e.pointerId===joystickPointer)aimMove(e);
 });
+
 function releaseAim(e){
  if(e.pointerId!==joystickPointer)return;
- joystickPointer=null;aim.x=player.facing;aim.y=0;
- aimStick.style.left="35px";aimStick.style.top="35px";
+
+ joystickPointer=null;
+ aim.x=player.facing;
+ aim.y=0;
+
+ let r=aimArea.getBoundingClientRect();
+ aimStick.style.left=(r.width/2-21)+"px";
+ aimStick.style.top=(r.height/2-21)+"px";
 }
+
 aimArea.addEventListener("pointerup",releaseAim);
 aimArea.addEventListener("pointercancel",releaseAim);
 
 addEventListener("keydown",e=>{
  keys[e.key]=true;
+
  if(e.key===" "||e.key==="j")startAttack(player);
  if(e.key==="w"||e.key==="ArrowUp")jump(player);
  if(e.key==="i"||e.key==="I")$("switch").click();
  if(e.key==="p"||e.key==="P")$("pause").click();
 });
+
 addEventListener("keyup",e=>keys[e.key]=false);
 addEventListener("contextmenu",e=>e.preventDefault());
 </script>
