@@ -154,9 +154,9 @@ function reset(){
  updateHUD();
 }
 
-reset();
-
 const $=id=>document.getElementById(id);
+
+reset();
 
 function updateHUD(){
  $("playerFill").style.width=Math.max(0,player.hp)+"%";
