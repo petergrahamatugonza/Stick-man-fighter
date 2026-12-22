@@ -1,0 +1,644 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>Atugonza Stickman Fight 2D</title>
+<style>
+*{box-sizing:border-box}
+body{
+ margin:0;background:#080e1b;color:white;
+ font-family:Arial,sans-serif;overflow:hidden;
+ touch-action:none;
+}
+canvas{
+ display:block;width:100%;height:100%;
+ background:#101c32;
+}
+#game{position:relative;width:100vw;height:100dvh;overflow:hidden}
+#hud{
+ position:absolute;top:12px;left:3%;width:94%;
+ display:flex;justify-content:space-between;gap:12px;
+ pointer-events:none;
+}
+.fighterHUD{width:44%;text-align:center}
+.name{font-weight:bold;font-size:14px;margin-bottom:5px}
+.health{
+ height:17px;background:#343b4a;border:2px solid white;
+ border-radius:12px;overflow:hidden;
+}
+.healthFill{height:100%;width:100%;background:#28df67;transition:width .15s}
+.energy{
+ height:6px;background:#343b4a;margin-top:5px;border-radius:8px;overflow:hidden
+}
+.energyFill{height:100%;width:0%;background:#16bfff}
+#timer{
+ position:absolute;top:48px;left:50%;transform:translateX(-50%);
+ font-size:25px;font-weight:900;color:#fff;
+ text-shadow:0 2px 5px black;
+}
+#message{
+ position:absolute;top:27%;width:100%;text-align:center;
+ font-size:34px;font-weight:900;text-shadow:0 3px 8px black;
+ pointer-events:none;
+}
+#menu{
+ position:absolute;inset:0;background:rgba(3,8,19,.91);
+ display:flex;flex-direction:column;align-items:center;
+ justify-content:center;text-align:center;padding:20px;
+ z-index:5;
+}
+#menu h1{font-size:clamp(30px,8vw,52px);color:#21aaff;margin:5px}
+#menu p{color:#d1d9e8;line-height:1.6;max-width:400px}
+button{
+ border:0;border-radius:12px;padding:13px 18px;
+ color:white;font-size:15px;font-weight:bold;
+ background:#167cf0;cursor:pointer;
+ box-shadow:0 4px 0 #084b9a;
+}
+button:active{transform:translateY(3px);box-shadow:none}
+#controls{
+ position:absolute;bottom:15px;width:100%;
+ display:flex;justify-content:space-between;
+ padding:0 14px;align-items:flex-end;
+}
+.group{display:flex;gap:8px;align-items:center}
+.control{
+ width:59px;height:59px;border-radius:50%;
+ background:#17365c;border:2px solid #65baff;
+ display:flex;justify-content:center;align-items:center;
+ font-size:23px;user-select:none;
+ touch-action:none;
+}
+.control.attack{background:#a12c37;border-color:#ff8a8a}
+.control.special{background:#7434bb;border-color:#d3a4ff}
+.control.block{background:#177e73;border-color:#7cffe8}
+.control.jump{background:#b06b14;border-color:#ffcf7c}
+#pause{
+ position:absolute;right:12px;top:78px;
+ width:42px;height:38px;padding:5px;
+}
+#footer{
+ position:absolute;bottom:90px;left:0;width:100%;
+ text-align:center;color:#bdcce0;font-size:11px;
+ pointer-events:none;
+}
+.hidden{display:none!important}
+@media(max-width:390px){
+ .control{width:51px;height:51px;font-size:19px}
+ .group{gap:5px}
+}
+</style>
+</head>
+<body>
+<div id="game">
+<canvas id="canvas"></canvas>
+
+<div id="hud">
+ <div class="fighterHUD">
+  <div class="name">🔵 PLAYER</div>
+  <div class="health"><div id="playerHealth" class="healthFill"></div></div>
+  <div class="energy"><div id="playerEnergy" class="energyFill"></div></div>
+ </div>
+ <div class="fighterHUD">
+  <div class="name">🔴 COMPUTER</div>
+  <div class="health"><div id="enemyHealth" class="healthFill"></div></div>
+  <div class="energy"><div id="enemyEnergy" class="energyFill"></div></div>
+ </div>
+</div>
+
+<div id="timer">90</div>
+<div id="message"></div>
+<button id="pause">Ⅱ</button>
+
+<div id="footer">MOVE • PUNCH • KICK • JUMP • BLOCK • SPECIAL</div>
+
+<div id="controls">
+ <div class="group">
+  <button class="control" data-action="left">◀</button>
+  <button class="control" data-action="right">▶</button>
+ </div>
+ <div class="group">
+  <button class="control jump" data-action="jump">⬆</button>
+  <button class="control attack" data-action="punch">👊</button>
+  <button class="control attack" data-action="kick">🦵</button>
+  <button class="control block" data-action="block">🛡</button>
+  <button class="control special" data-action="special">⚡</button>
+ </div>
+</div>
+
+<div id="menu">
+ <h1>ATUGONZA</h1>
+ <h1>STICKMAN FIGHT 2D</h1>
+ <p>Enter the arena and defeat the computer fighter!</p>
+ <p>👊 Punch &nbsp; 🦵 Kick &nbsp; 🛡 Block<br>
+ ⬆ Jump &nbsp; ⚡ Special attack</p>
+ <button id="start" style="font-size:20px;padding:16px 40px">START FIGHT</button>
+ <p style="font-size:12px">Made by Atugonza</p>
+</div>
+</div>
+
+<script>
+const canvas=document.getElementById("canvas");
+const ctx=canvas.getContext("2d");
+
+let W=0,H=0,ground=0;
+let running=false,paused=false;
+let time=90,lastTime=0;
+let message="";
+let messageTime=0;
+let shake=0;
+
+function resize(){
+ W=canvas.width=innerWidth*devicePixelRatio;
+ H=canvas.height=innerHeight*devicePixelRatio;
+ ctx.setTransform(devicePixelRatio,0,0,devicePixelRatio,0,0);
+ W=innerWidth;H=innerHeight;
+ ground=H-115;
+}
+addEventListener("resize",resize);
+resize();
+
+const keys={};
+
+function fighter(x,color,name,isPlayer){
+ return {
+  x,y:ground,vy:0,color,name,isPlayer,
+  hp:100,energy:0,
+  dir:isPlayer?1:-1,
+  speed:0,
+  action:"idle",
+  actionTime:0,
+  cooldown:0,
+  attackType:"",
+  attackHit:false,
+  block:false,
+  jumping:false,
+  walk:0,
+  stun:0
+ };
+}
+
+let player=fighter(W*.27,"#21aaff","PLAYER",true);
+let enemy=fighter(W*.73,"#ff414e","COMPUTER",false);
+
+function reset(){
+ player=fighter(W*.27,"#21aaff","PLAYER",true);
+ enemy=fighter(W*.73,"#ff414e","COMPUTER",false);
+ time=90;running=true;paused=false;
+ document.getElementById("menu").classList.add("hidden");
+ document.getElementById("message").textContent="";
+}
+
+function showMessage(text){
+ message=text;
+ messageTime=1.7;
+ document.getElementById("message").textContent=text;
+}
+
+function attack(f,type){
+ if(!running||paused||f.cooldown>0||f.stun>0)return;
+ if(f.action==="attack"||f.action==="special")return;
+ f.action=type==="special"?"special":"attack";
+ f.attackType=type;
+ f.actionTime=type==="special"?.65:.42;
+ f.cooldown=type==="special"?1.1:.48;
+ f.attackHit=false;
+ f.block=false;
+ if(type==="special"){
+  f.energy=Math.max(0,f.energy-35);
+ }
+}
+
+function jump(f){
+ if(f.y>=ground-2&&f.stun<=0&&running&&!paused){
+  f.vy=-620;
+  f.jumping=true;
+  f.action="jump";
+ }
+}
+
+function updateFighter(f,dt){
+ f.cooldown=Math.max(0,f.cooldown-dt);
+ f.stun=Math.max(0,f.stun-dt);
+ f.actionTime=Math.max(0,f.actionTime-dt);
+
+ if(f.stun>0){
+  f.speed=0;
+  f.block=false;
+ }
+
+ if(f.actionTime<=0&&(f.action==="attack"||f.action==="special")){
+  f.action="idle";
+ }
+
+ if(f.y<ground||f.vy<0){
+  f.vy+=1550*dt;
+  f.y+=f.vy*dt;
+  if(f.y>=ground){
+   f.y=ground;f.vy=0;f.jumping=false;
+   if(f.action==="jump")f.action="idle";
+  }
+ }
+
+ f.x+=f.speed*dt;
+ f.x=Math.max(35,Math.min(W-35,f.x));
+
+ if(f.speed!==0)f.walk+=dt*12;
+ else f.walk+=dt*3;
+}
+
+function hit(attacker,target){
+ if(attacker.attackHit)return;
+ if(attacker.action!=="attack"&&attacker.action!=="special")return;
+
+ let distance=Math.abs(attacker.x-target.x);
+ let reach=attacker.attackType==="special"?165:105;
+ if(distance>reach||Math.abs(attacker.y-target.y)>110)return;
+
+ let forward=attacker.x<target.x?1:-1;
+ if(attacker.dir!==forward)return;
+
+ attacker.attackHit=true;
+ let damage=attacker.attackType==="special"?23:
+            attacker.attackType==="kick"?13:9;
+
+ if(target.block){
+  damage=Math.max(2,damage*.2);
+  target.energy=Math.min(100,target.energy+5);
+ }else{
+  target.stun=.22;
+  target.x+=forward*22;
+ }
+ target.hp=Math.max(0,target.hp-damage);
+ attacker.energy=Math.min(100,attacker.energy+13);
+ shake=8;
+
+ if(attacker.attackType==="special"){
+  showMessage("SPECIAL HIT!");
+ }
+}
+
+function computerAI(dt){
+ if(!running||paused)return;
+ let distance=player.x-enemy.x;
+ let abs=Math.abs(distance);
+ enemy.dir=distance>0?1:-1;
+ enemy.speed=0;
+ enemy.block=false;
+
+ if(enemy.stun>0)return;
+
+ if(abs>95){
+  enemy.speed=enemy.dir*145;
+ }else{
+  if(Math.random()<dt*1.2){
+   let choice=Math.random();
+   if(choice<.42)attack(enemy,"punch");
+   else if(choice<.77)attack(enemy,"kick");
+   else if(enemy.energy>=35)attack(enemy,"special");
+   else enemy.block=true;
+  }
+ }
+
+ if(abs<100&&player.action==="attack"&&Math.random()<.04){
+  enemy.block=true;
+ }
+
+ if(abs<80&&Math.random()<dt*.2&&enemy.y>=ground-2){
+  jump(enemy);
+ }
+}
+
+function playerInput(){
+ player.speed=0;
+ player.block=false;
+
+ if(!running||paused||player.stun>0)return;
+
+ if(keys.left)player.speed=-240;
+ if(keys.right)player.speed=240;
+
+ player.block=!!keys.block;
+
+ if(keys.punch)attack(player,"punch");
+ if(keys.kick)attack(player,"kick");
+ if(keys.special&&player.energy>=35)attack(player,"special");
+ if(keys.jump){jump(player);keys.jump=false;}
+}
+
+function drawBackground(){
+ let sky=ctx.createLinearGradient(0,0,0,H);
+ sky.addColorStop(0,"#071329");
+ sky.addColorStop(.65,"#263b60");
+ sky.addColorStop(1,"#101b2c");
+ ctx.fillStyle=sky;
+ ctx.fillRect(0,0,W,H);
+
+ // City skyline
+ for(let i=0;i<14;i++){
+  let bw=W/13+10;
+  let bx=i*bw;
+  let bh=90+(i*47%140);
+  ctx.fillStyle=i%2?"#111e36":"#182943";
+  ctx.fillRect(bx,ground-bh,bw-5,bh);
+  ctx.fillStyle="#f7c96c";
+  for(let j=0;j<4;j++){
+   for(let k=0;k<3;k++){
+    if((i+j+k)%3!==0)
+    ctx.fillRect(bx+8+j*12,ground-bh+12+k*23,5,9);
+   }
+  }
+ }
+
+ // Arena
+ let floor=ctx.createLinearGradient(0,ground,0,H);
+ floor.addColorStop(0,"#34435a");
+ floor.addColorStop(1,"#101827");
+ ctx.fillStyle=floor;
+ ctx.fillRect(0,ground,W,H-ground);
+
+ ctx.fillStyle="#8097b8";
+ ctx.fillRect(0,ground,W,3);
+
+ for(let i=0;i<W;i+=65){
+  ctx.fillStyle="rgba(255,255,255,.07)";
+  ctx.fillRect(i,ground+25,2,H-ground);
+ }
+}
+
+function line(x1,y1,x2,y2,color,width){
+ ctx.strokeStyle=color;
+ ctx.lineWidth=width;
+ ctx.lineCap="round";
+ ctx.beginPath();
+ ctx.moveTo(x1,y1);
+ ctx.lineTo(x2,y2);
+ ctx.stroke();
+}
+
+function drawFighter(f){
+ let x=f.x;
+ let y=f.y;
+ let facing=f.dir;
+ let color=f.color;
+ let walking=Math.sin(f.walk)*.75;
+ let attacking=f.action==="attack"||f.action==="special";
+ let kicking=attacking&&f.attackType==="kick";
+ let special=f.action==="special";
+
+ ctx.save();
+ ctx.translate(x,y);
+ ctx.scale(facing,1);
+
+ // Shadow
+ ctx.fillStyle="rgba(0,0,0,.3)";
+ ctx.beginPath();
+ ctx.ellipse(0,3,29,7,0,0,Math.PI*2);
+ ctx.fill();
+
+ let jumpOffset=y<ground-2? -8:0;
+
+ // Head
+ ctx.fillStyle="#e8bd99";
+ ctx.beginPath();
+ ctx.arc(0,-88+jumpOffset,12,0,Math.PI*2);
+ ctx.fill();
+
+ // Hair / headband
+ ctx.fillStyle=color;
+ ctx.fillRect(-10,-101+jumpOffset,20,5);
+
+ // Neck
+ line(0,-76+jumpOffset,0,-69+jumpOffset,"#e8bd99",5);
+
+ // Body
+ line(0,-70+jumpOffset,0,-38+jumpOffset,color,10);
+
+ // Shoulder details
+ ctx.fillStyle=color;
+ ctx.beginPath();
+ ctx.arc(0,-68+jumpOffset,7,0,Math.PI*2);
+ ctx.fill();
+
+ // Arms
+ let arm1X=14,arm1Y=-58+jumpOffset;
+ let arm2X=-14,arm2Y=-58+jumpOffset;
+
+ if(attacking&&!kicking){
+  arm1X= special?54:42;
+  arm1Y=special?-76:-65;
+ }
+ if(f.block){
+  arm1X=22;arm1Y=-83+jumpOffset;
+  arm2X=8;arm2Y=-75+jumpOffset;
+ }
+
+ line(0,-67+jumpOffset,arm1X,arm1Y,color,7);
+ line(arm1X,arm1Y,arm1X+5,-43+jumpOffset,"#e8bd99",5);
+ line(0,-67+jumpOffset,arm2X,arm2Y,color,7);
+ line(arm2X,arm2Y,arm2X-5,-43+jumpOffset,"#e8bd99",5);
+
+ // Gloves
+ ctx.fillStyle="#f2c39f";
+ ctx.beginPath();
+ ctx.arc(arm1X+5,-43+jumpOffset,5,0,Math.PI*2);
+ ctx.fill();
+
+ // Legs
+ let leg1=-8,leg2=8;
+ let leg1End=walking*13;
+ let leg2End=-walking*13;
+
+ if(kicking){
+  leg1=36;leg1End=-2;
+ }
+ line(0,-38+jumpOffset,leg1,-18+jumpOffset,color,8);
+ line(leg1,-18+jumpOffset,leg1+leg1End,0+jumpOffset,"#e8bd99",6);
+
+ line(0,-38+jumpOffset,leg2,-18+jumpOffset,color,8);
+ line(leg2,-18+jumpOffset,leg2+leg2End,0+jumpOffset,"#e8bd99",6);
+
+ // Shoes
+ ctx.fillStyle="#f2f4fa";
+ ctx.fillRect(leg1+leg1End-2,-3+jumpOffset,12,5);
+ ctx.fillRect(leg2+leg2End-2,-3+jumpOffset,12,5);
+
+ // Special aura
+ if(special){
+  ctx.strokeStyle="rgba(75,190,255,.8)";
+  ctx.lineWidth=4;
+  ctx.beginPath();
+  ctx.arc(0,-52,49,0,Math.PI*2);
+  ctx.stroke();
+ }
+
+ // Blocking shield
+ if(f.block){
+  ctx.strokeStyle="#65ffe1";
+  ctx.lineWidth=4;
+  ctx.beginPath();
+  ctx.arc(30,-65,28,-1.4,1.4);
+  ctx.stroke();
+ }
+
+ ctx.restore();
+}
+
+function updateHUD(){
+ document.getElementById("playerHealth").style.width=player.hp+"%";
+ document.getElementById("enemyHealth").style.width=enemy.hp+"%";
+ document.getElementById("playerEnergy").style.width=player.energy+"%";
+ document.getElementById("enemyEnergy").style.width=enemy.energy+"%";
+ document.getElementById("timer").textContent=Math.ceil(time);
+}
+
+function finish(){
+ running=false;
+ let result=player.hp>enemy.hp?"YOU WIN! 🏆":
+            player.hp<enemy.hp?"YOU LOSE!":"DRAW!";
+ document.getElementById("menu").classList.remove("hidden");
+ document.querySelector("#menu h1").textContent="FIGHT OVER";
+ document.querySelector("#menu h1:nth-of-type(2)").textContent=result;
+ document.querySelector("#menu p").textContent="Player health: "+Math.ceil(player.hp)+"% | Computer health: "+Math.ceil(enemy.hp)+"%";
+ document.getElementById("start").textContent="FIGHT AGAIN";
+}
+
+function update(dt){
+ if(!running||paused)return;
+
+ time-=dt;
+ if(time<=0){time=0;finish();}
+
+ playerInput();
+ computerAI(dt);
+
+ updateFighter(player,dt);
+ updateFighter(enemy,dt);
+
+ player.dir=player.x<enemy.x?1:-1;
+ enemy.dir=enemy.x<player.x?1:-1;
+
+ hit(player,enemy);
+ hit(enemy,player);
+
+ if(messageTime>0){
+  messageTime-=dt;
+  if(messageTime<=0){
+   document.getElementById("message").textContent="";
+  }
+ }
+
+ updateHUD();
+
+ if(player.hp<=0||enemy.hp<=0)finish();
+}
+
+function draw(){
+ ctx.save();
+ if(shake>0){
+  ctx.translate((Math.random()-.5)*shake,(Math.random()-.5)*shake);
+  shake*=.85;
+  if(shake<.3)shake=0;
+ }
+
+ drawBackground();
+ drawFighter(player);
+ drawFighter(enemy);
+
+ // Arena centre marking
+ ctx.strokeStyle="rgba(255,255,255,.15)";
+ ctx.lineWidth=2;
+ ctx.beginPath();
+ ctx.moveTo(W/2,ground);
+ ctx.lineTo(W/2,H);
+ ctx.stroke();
+
+ ctx.restore();
+}
+
+function loop(timestamp){
+ let dt=Math.min((timestamp-lastTime)/1000,.035);
+ lastTime=timestamp;
+ update(dt);
+ draw();
+ requestAnimationFrame(loop);
+}
+
+requestAnimationFrame(loop);
+
+document.getElementById("start").addEventListener("click",()=>{
+ document.querySelector("#menu h1").textContent="ATUGONZA";
+ document.querySelector("#menu h1:nth-of-type(2)").textContent="STICKMAN FIGHT 2D";
+ document.querySelector("#menu p").textContent="Enter the arena and defeat the computer fighter!";
+ reset();
+});
+
+document.getElementById("pause").addEventListener("click",()=>{
+ if(!running)return;
+ paused=!paused;
+ document.getElementById("pause").textContent=paused?"▶":"Ⅱ";
+ showMessage(paused?"PAUSED":"FIGHT!");
+});
+
+// Keyboard controls
+addEventListener("keydown",e=>{
+ let map={
+  ArrowLeft:"left",a:"left",
+  ArrowRight:"right",d:"right",
+  ArrowUp:"jump",w:"jump",
+  j:"punch",k:"kick",
+  l:"special",b:"block"
+ };
+ let action=map[e.key];
+ if(action){
+  e.preventDefault();
+  keys[action]=true;
+ }
+});
+
+addEventListener("keyup",e=>{
+ let map={
+  ArrowLeft:"left",a:"left",
+  ArrowRight:"right",d:"right",
+  ArrowUp:"jump",w:"jump",
+  j:"punch",k:"kick",
+  l:"special",b:"block"
+ };
+ let action=map[e.key];
+ if(action)keys[action]=false;
+});
+
+// Mobile touch controls
+document.querySelectorAll("[data-action]").forEach(button=>{
+ let action=button.dataset.action;
+
+ button.addEventListener("pointerdown",e=>{
+  e.preventDefault();
+  button.setPointerCapture(e.pointerId);
+  if(action==="punch"||action==="kick"||action==="special"){
+   keys[action]=true;
+  }else if(action==="jump"){
+   keys.jump=true;
+  }else{
+   keys[action]=true;
+  }
+ });
+
+ function release(e){
+  e.preventDefault();
+  keys[action]=false;
+ }
+
+ button.addEventListener("pointerup",release);
+ button.addEventListener("pointercancel",release);
+ button.addEventListener("lostpointercapture",()=>{
+  keys[action]=false;
+ });
+});
+
+document.addEventListener("contextmenu",e=>e.preventDefault());
+</script>
+</body>
+</html>
