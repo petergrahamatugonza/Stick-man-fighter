@@ -673,14 +673,22 @@ function loop(now){
 
 requestAnimationFrame(loop);
 
-$("start").addEventListener("click",()=>{
+$("start").addEventListener("pointerdown",e=>{
+ e.preventDefault();
+
  difficulty=$("difficulty").value;
+
  reset();
+
  running=true;
  paused=false;
+
  $("menu").style.display="none";
  $("message").textContent="";
+ $("pause").textContent="Ⅱ";
  $("start").textContent="START FIGHT";
+
+ beep(500,.1);
 });
 
 $("pause").addEventListener("click",()=>{
